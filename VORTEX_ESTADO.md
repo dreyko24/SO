@@ -204,7 +204,7 @@ Todo este trabajo se hizo sobre el único `main` de Vortex OS, conservando los n
 ### Bloqueo del escritorio y LibreOffice preinstalado
 
 - **Planificador x86_64.** Al recuperar el escritorio desde una tarea de usuario, el cambio de contexto podía dejar las interrupciones desactivadas. Si el sondeo UHCI esperaba un plazo del temporizador en ese momento, el reloj se detenía y el escritorio dejaba de responder. El planificador ahora restaura los indicadores de cada contexto. En QEMU, la regresión reproduce el bloqueo con el kernel anterior y comprueba que el reloj avanza, la terminal responde y la tarea de usuario sigue activa con la corrección.
-- **LibreOffice.** La ISO oficial incluye Writer, Calc, Impress, Draw y Math en el módulo Debian. Las pruebas arrancan Writer desde el selector del escritorio y comprueban por separado que Writer guarda un ODT, lo vuelve a abrir y exporta un PDF en QEMU.
+- **LibreOffice.** La ISO oficial incluye Writer, Calc, Impress, Draw y Math en el módulo Debian. La prueba gráfica de QEMU abre Writer desde Actividades, escribe un texto y comprueba su contenido en el ODT guardado. La conversión de documentos por consola se comprueba por separado y presenta fallos intermitentes.
 
 ## 4. Limitaciones y trabajo de ingeniería que continúa
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Open the Writer window from Vortex's LibreOffice chooser in QEMU."""
+"""Create and save a document from Vortex's LibreOffice chooser in QEMU."""
 
 from pathlib import Path
 import re
@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 
+from ci_firefox_desktop import shortcut
 from ci_session import FIRST, fields, machine
 from ci_usb_hid import left_button, move_relative, type_keys
 from ci_usb_topology import qmp, wait_serial
@@ -21,6 +22,14 @@ WRITER = re.compile(
 def activity(stream, name):
     type_keys(stream, ["meta_l"])
     fields(stream, name)
+
+
+def click(stream, x, y):
+    move_relative(stream, -2000, -1200)
+    move_relative(stream, x, y)
+    left_button(stream, True)
+    left_button(stream, False)
+    time.sleep(0.25)
 
 
 def terminal_output(stream, log, qemu, command):
@@ -41,10 +50,7 @@ def verify(iso, screenshot):
             cursor = wait_serial(log, qemu, b"[vortex-apps] LibreOffice", cursor)
 
             # The first window on an empty desktop places the Writer button here.
-            move_relative(stream, -2000, -1200)
-            move_relative(stream, 195, 195)
-            left_button(stream, True)
-            left_button(stream, False)
+            click(stream, 195, 195)
             cursor = wait_serial(log, qemu, b"pantalla: iniciando el servidor X", cursor)
             activity(stream, "terminal")
             wait_serial(log, qemu, b"/> \r\n/> ", cursor)
@@ -67,8 +73,27 @@ def verify(iso, screenshot):
             qmp(stream, "send-key", keys=[{"type": "qcode", "data": key} for key in ("alt", "f4")],
                 **{"hold-time": 35})
             time.sleep(1)
+
+            # Dismiss the first-run tip and save a document using the GUI.
+            click(stream, 763, 472)
+            click(stream, 586, 339)
+            type_keys(stream, "Vortex Writer guardado")
+            shortcut(stream, "ctrl", "s")
+            time.sleep(4)
+            click(stream, 438, 458)
+            shortcut(stream, "ctrl", "a")
+            type_keys(stream, "/tmp/vortex-gui.odt")
+            click(stream, 835, 458)
+            time.sleep(8)
             qmp(stream, "screendump", filename=str(screenshot.resolve()))
-    print("VORTEX LIBREOFFICE ESCRITORIO: selector y ventana X11 de Writer OK")
+
+            cursor = log.stat().st_size
+            activity(stream, "terminal")
+            wait_serial(log, qemu, b"[vortex-apps] Terminal", cursor)
+            document = terminal_output(stream, log, qemu, "run busybox unzip -p /tmp/vortex-gui.odt content.xml")
+            if b"Vortex Writer guardado" not in document:
+                raise RuntimeError("The document did not contain the text entered in Writer")
+    print("VORTEX LIBREOFFICE ESCRITORIO: Writer abrió y guardó el texto en un ODT válido")
 
 
 if __name__ == "__main__":
