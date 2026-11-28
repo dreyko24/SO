@@ -21,15 +21,19 @@ OPEN = b"[vortex-session] escritorio desbloqueado"
 REJECTED = b"[vortex-session] credenciales rechazadas"
 
 
-def boot_image(directory, kernel, mode):
+def boot_image(directory, kernel, mode, *, module=None):
     boot = directory / "boot"
     grub = boot / "grub"
     grub.mkdir(parents=True)
     shutil.copyfile(kernel, boot / "vortex.elf")
+    module_command = ""
+    if module is not None:
+        shutil.copyfile(module, boot / "module.cpio")
+        module_command = "  module /boot/module.cpio\n"
     (grub / "grub.cfg").write_text(
         'set timeout=0\ninsmod all_video\nmenuentry "Vortex" {\n'
         '  set gfxpayload=1024x768x32\n'
-        f'  multiboot /boot/vortex.elf {mode}\n  boot\n}}\n'
+        f'  multiboot /boot/vortex.elf {mode}\n{module_command}  boot\n}}\n'
     )
     iso = directory.with_suffix(".iso")
     subprocess.run(["grub-mkrescue", "-d", "/usr/lib/grub/i386-pc", "-o", iso, directory],
@@ -38,7 +42,7 @@ def boot_image(directory, kernel, mode):
 
 
 @contextmanager
-def machine(path, option, image, disk=None, *, ram="512M", boot_timeout=45):
+def machine(path, option, image, disk=None, *, ram="512M", boot_timeout=45, qemu_args=()):
     log, monitor = path.with_suffix(".log"), path.with_suffix(".sock")
     args = [
         "qemu-system-x86_64", "-m", ram, "-display", "none", "-monitor", "none",
@@ -49,6 +53,7 @@ def machine(path, option, image, disk=None, *, ram="512M", boot_timeout=45):
         args.extend(["-boot", "d"])
     if disk is not None:
         args.extend(["-drive", f"file={disk},format=raw,if=ide,index=0"])
+    args.extend(qemu_args)
     log.touch()
     with subprocess.Popen(args) as qemu:
         try:

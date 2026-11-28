@@ -201,6 +201,11 @@ Todo este trabajo se hizo sobre el único `main` de Vortex OS, conservando los n
 - La ISO oficial contiene una sola entrada gráfica de 64 bits. GRUB exige cargar ambos módulos de Firefox antes de iniciar el sistema. Si la carga falla, la pantalla recomienda configurar 4 GB de RAM y comprobar el archivo. La edición ligera conserva un aviso específico cuando faltan los archivos de Firefox.
 - La prueba del instalador experimental detectó un fallo en el primer guardado de VortexFS al cambiar el texto de la arquitectura. El serializador ahora decide qué carpetas del sistema incluir antes de reservar su cabecera. La regresión comprueba la escritura con el tamaño exacto calculado y conserva los archivos modificados de esas carpetas.
 
+### Bloqueo del escritorio y LibreOffice preinstalado
+
+- **Planificador x86_64.** Al recuperar el escritorio desde una tarea de usuario, el cambio de contexto podía dejar las interrupciones desactivadas. Si el sondeo UHCI esperaba un plazo del temporizador en ese momento, el reloj se detenía y el escritorio dejaba de responder. El planificador ahora restaura los indicadores de cada contexto. En QEMU, la regresión reproduce el bloqueo con el kernel anterior y comprueba que el reloj avanza, la terminal responde y la tarea de usuario sigue activa con la corrección.
+- **LibreOffice.** La ISO oficial incluye Writer, Calc, Impress, Draw y Math en el módulo Debian. Las pruebas arrancan Writer desde el selector del escritorio y comprueban por separado que Writer guarda un ODT, lo vuelve a abrir y exporta un PDF en QEMU.
+
 ## 4. Limitaciones y trabajo de ingeniería que continúa
 
 1. **USB real:** hubs, UAS y dispositivos con informes HID ajenos al modo de arranque por xHCI, controlador EHCI, escritura y montaje, y pruebas con varios controladores físicos y periféricos.
@@ -208,7 +213,7 @@ Todo este trabajo se hizo sobre el único `main` de Vortex OS, conservando los n
 3. **Firefox:** reducir el tiempo del primer arranque, habilitar el aislamiento y verificar audio, extensiones, descargas interactivas y compatibilidad en VMware y equipos físicos.
 4. **Seguridad:** UID/GID y permisos de archivos por usuario, aislamiento de procesos, cifrado de disco, protección de memoria y actualizaciones verificadas.
 5. **Persistencia, instalación y memoria:** probar almacenamiento tras reinicios con datos reales, integridad ante cortes, BIOS/UEFI físico, regresiones en RAM >4 GB y el error histórico de `probar-ram`.
-6. **Ofimática y aprendizaje:** probar interfaz gráfica de LibreOffice y apertura/guardado de archivos, gestor de aplicaciones, más contenido y evaluaciones interactivas de Vortex Saber.
+6. **Ofimática y aprendizaje:** ampliar la cobertura gráfica a Calc, Impress, Draw y Math, verificar formatos de documentos y persistencia, mejorar el gestor de aplicaciones y ampliar el contenido de Vortex Saber.
 7. **Calidad y rendimiento:** pruebas de integración de larga duración, gestión de procesos, usabilidad, arranque, fugas, regresiones y métricas reproducibles en QEMU, VMware y equipos reales.
 
 ## 5. Protocolo para continuar y supervisar el proyecto

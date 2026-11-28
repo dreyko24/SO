@@ -13,9 +13,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Herramientas
-        run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 gcc gcc-multilib binutils grub-pc-bin xorriso mtools python3
+        run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 gcc gcc-multilib binutils grub-pc-bin xorriso mtools python3 cpio
       - name: Compilar 32 y 64 bits
         run: make -C kernel && make -C kernel64
+      - name: Comprobar el escritorio y temporizador durante un sondeo USB con procesos activos
+        run: |
+          set -o pipefail
+          python3 tools/ci_scheduler_irq.py kernel64/vortex-kernel64.elf | tee scheduler-irq.log
       - name: Crear cuentas, reiniciar y autenticar en VortexFS
         run: |
           set -o pipefail

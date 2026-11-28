@@ -17,6 +17,7 @@ on:
       - 'tools/mkrootfs.py'
       - 'tools/ci_drive.py'
       - 'tools/ci_firefox_desktop.py'
+      - 'tools/ci_libreoffice_desktop.py'
       - 'tools/ci_session.py'
       - 'tools/ci_usb_hid.py'
       - 'tools/ci_usb_topology.py'
@@ -294,6 +295,10 @@ jobs:
             -initrd /tmp/vortex-ci-debian.cpio -m 4096 -display none -serial stdio -monitor none -nic none -no-reboot
           tr -d '\r' < vortex-oficina.log > vortex-oficina-salida.log
           grep -x 'VORTEX_OFICINA_OK' vortex-oficina-salida.log
+      - name: Abrir Writer desde el escritorio de la ISO de 64 bits
+        run: |
+          set -o pipefail
+          python3 tools/ci_libreoffice_desktop.py out/VortexOS.iso vortex-writer.ppm | tee vortex-writer.log
       - name: Guardar diagnostico X11, Firefox y LibreOffice
         if: always()
         uses: actions/upload-artifact@v4
@@ -310,6 +315,8 @@ jobs:
             firefox-escritorio.ppm
             firefox-escritorio.entrada.ppm
             vortex-oficina.log
+            vortex-writer.log
+            vortex-writer.ppm
           if-no-files-found: ignore
           retention-days: 14
       - name: Publicar la ISO unica actualizada (no crear releases por cada version)

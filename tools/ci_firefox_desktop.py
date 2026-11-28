@@ -65,8 +65,11 @@ def verify(iso, screenshot):
         http_thread.start()
         try:
             with tempfile.TemporaryDirectory(prefix="vortex-firefox-gui-") as temp:
+                # Keep keyboard and mouse on PS/2 while UHCI probes the serial adapter.
+                usb = ("-usb", "-chardev", "null,id=serialusb",
+                       "-device", "usb-serial,chardev=serialusb")
                 with machine(Path(temp, "desktop"), "-cdrom", iso, ram="4096M",
-                             boot_timeout=120) as (qemu, log, stream):
+                             boot_timeout=160, qemu_args=usb) as (qemu, log, stream):
                     start = wait_serial(log, qemu, FIRST)
                     type_keys(stream, ["tab"] * 4 + ["ret"])
                     start = wait_serial(log, qemu, b"[vortex-session] invitado en vivo", start)
@@ -120,7 +123,7 @@ def verify(iso, screenshot):
         finally:
             server.shutdown()
             http_thread.join()
-    print("VORTEX FIREFOX ESCRITORIO: Actividades, ventana X11, barra de direcciones y JavaScript OK")
+    print("VORTEX FIREFOX ESCRITORIO: USB conectado, Actividades, ventana X11, barra de direcciones y JavaScript OK")
 
 
 if __name__ == "__main__":

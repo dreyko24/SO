@@ -28,7 +28,7 @@ Capturas de la interfaz: carpeta `docs/` (generadas con el mismo código de la i
 - **Audio nativo:** reproductor WAV PCM 8/16 bits, mono/estereo, salida por **Intel AC'97 PCI** o **Sound Blaster 16 ISA** con DMA (seleccionable en VMware mediante `sound.virtualDev = "sb16"`). Incluye Play/Pausa/Detener y archivo de muestra en `/Musica`. **MP3, OGG y FLAC aun no se reproducen de forma nativa**. Las tarjetas VMware ES1371/HDA aun requieren controladores propios adicionales.
 - **Video nativo:** reproductor de AVI con cuadros RGB de 24/32 bits **sin compresion**, controles de reproduccion, escalado acelerado por software y temporizacion que salta cuadros para mantener el ritmo si la VM es lenta; muestra en `/Videos`. MP4/H.264, WebM y otros codecs comprimidos **no estan implementados**.
 - **USB:** los controladores propios **UHCI (USB 1.1)** y **xHCI** importan memorias Mass Storage BOT/SCSI con **FAT32 y exFAT (sectores de 512 bytes)**. El explorador muestra una instantánea de solo lectura en `/Dispositivos/Unidad-USB`. QEMU verificó memorias USB 3 conectadas directamente por xHCI y memorias UHCI directas o tras un hub. Para probar UHCI en VMware, selecciona compatibilidad **USB 1.1** y conecta la memoria al invitado desde **VM → Dispositivos extraíbles**. Quedan pendientes xHCI con hubs, UAS, EHCI, NTFS y la validación con pendrives físicos.
-- **LibreOffice:** la ventana **Aplicaciones → LibreOffice** ofrece Writer, Calc, Impress, Draw y Math, deteccion de instalacion y acceso a instalacion/actualizacion. Se ejecuta como programa Debian para Linux sobre la **capa de compatibilidad propia de Vortex 64 bits**, con Xvfb como interfaz grafica. En la ISO con Debian, usa **Instalar LibreOffice** cuando aun no esta instalado; no se incluye LibreOffice de serie en el Debian base para evitar una imagen demasiado pesada.
+- **LibreOffice.** La ISO oficial trae Writer, Calc, Impress, Draw y Math. Abre **Actividades → LibreOffice** y elige una aplicación. Los paquetes Debian se ejecutan sobre la capa de compatibilidad de Vortex x86_64 y abren su interfaz gráfica con Xvfb.
 - **Pruebas reales:** `vortex-usb-mass-storage` verificó la lectura de FAT32 y exFAT desde USB virtualizado, apertura del PNG y cambio de fondo. `vortex-reproductores` verifico AC'97 con audio WAV generado y AVI mostrado en QEMU. `prueba-grafica`, `vortex-jpeg-nativo`, `vortex-escritorio-host` y `arranque-qemu` comprueban componentes independientes.
 
 Estos avances **no implican** compatibilidad universal con memorias USB de PCs modernas, con todos los formatos multimedia, ni ejecucion grafica de LibreOffice verificada en hardware fisico. Consulta [VORTEX_ESTADO.md](VORTEX_ESTADO.md) para evidencias, limitaciones y evolución técnica.
@@ -49,13 +49,13 @@ El compositor sigue siendo por software y **todavia no existe controlador grafic
 
 ## ISO oficial de 64 bits
 
-La ISO oficial `VortexOS.iso` arranca el escritorio de Vortex OS de 64 bits y trae Firefox ESR preinstalado. Configura **4 GB de RAM** en la máquina virtual y monta el archivo como CD/DVD de arranque. En GRUB verás una sola entrada, **Vortex OS - 64 bits (grafico)**. [Descargar ISO](https://github.com/dreyko24/SO/releases/download/iso-latest/VortexOS.iso) · [Guía de VMware](docs/VMWARE.md)
+La ISO oficial `VortexOS.iso` arranca el escritorio de Vortex OS de 64 bits y trae Firefox ESR y LibreOffice preinstalados. Configura **4 GB de RAM** en la máquina virtual y monta el archivo como CD/DVD de arranque. En GRUB verás una sola entrada, **Vortex OS - 64 bits (grafico)**. [Descargar ISO](https://github.com/dreyko24/SO/releases/download/iso-latest/VortexOS.iso) · [Guía de VMware](docs/VMWARE.md)
 
 El boton de energia de la barra ofrece **Apagar**, **Suspender** y **Reiniciar**. Por ahora **Suspender apaga solo la pantalla y se recupera pulsando una tecla o haciendo clic**, no es un suspendido ACPI S3.
 
 ## Construir la ISO (Windows + WSL)
 1. Instala las herramientas en WSL con `sudo apt update && sudo apt install -y build-essential grub-pc-bin grub-efi-amd64-bin xorriso mtools python3 debootstrap debian-archive-keyring cpio`.
-2. Ejecuta `Construir-ISO.cmd` o `wsl bash tools/build-iso.sh` para generar `out/VortexOS.iso` con Firefox ESR. Para una compilación ligera de desarrollo usa `VORTEX_DEBIAN=0 bash tools/build-iso.sh`.
+2. Ejecuta `Construir-ISO.cmd` o `wsl bash tools/build-iso.sh` para generar `out/VortexOS.iso` con Firefox ESR y LibreOffice. Para una compilación ligera de desarrollo usa `VORTEX_DEBIAN=0 bash tools/build-iso.sh`.
 
 ## Probarla
 
