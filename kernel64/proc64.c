@@ -640,9 +640,32 @@ static u64 fd_write(u64 fdn,u64 buf,u64 n){
 #include "sys_mem.inc"
 #include "sys_fs.inc"
 static u64 sys_brk(u64 want){
-    if(want<CP->brk0||want>=CP->brk0+(256ull<<20)) return CP->brk;
-    if(want>CP->brk){ if(umap_range(CP,CP->brk,want-CP->brk)) return CP->brk; }
-    CP->brk=want; return CP->brk;
+    Proc *process=CP;
+    u64 previous=process->brk;
+    if(want<process->brk0||want>=process->brk0+(256ull<<20)) return previous;
+    u64 old_end=(previous+4095)&~4095ull;
+    u64 new_end=(want+4095)&~4095ull;
+    if(new_end>old_end){
+        for(int i=0;i<process->nvma;i++){
+            const struct Vma *region=&process->vma[i];
+            if(region->s<new_end&&region->e>old_end) return previous;
+        }
+        /* El cargador ELF también deja páginas que no tienen VMA. */
+        for(u64 page=old_end;page<new_end;page+=4096){
+            const u64 *entry=pte_ptr(process,page);
+            if(entry&&(*entry&1)) return previous;
+        }
+        if(umap_range(process,old_end,new_end-old_end)){
+            pt_walk(process,old_end,new_end,pg_release,0);
+            return previous;
+        }
+    }else if(new_end<old_end){
+        if(vma_cut(process,new_end,old_end,0)) return previous;
+        /* Conservar la página parcial y liberar las páginas completas. */
+        pt_walk(process,new_end,old_end,pg_release,0);
+    }
+    process->brk=want;
+    return want;
 }
 static const char *UN[6]={"Linux","vortex","6.1.0-vortex","vortex-compat 1","x86_64","(none)"};
 

@@ -288,8 +288,7 @@ jobs:
         run: |
           python3 tools/ci/firefox-descarga.py kernel64/vortex-kernel64-text.elf \
             /tmp/vortex-ci-debian.cpio build/iso/boot/vortex-extra.cpio vortex-web-descarga
-      - name: Diagnosticar la conversión por consola con Writer
-        continue-on-error: true
+      - name: Guardar un ODT y exportarlo a PDF con Writer
         run: |
           python3 tools/ci_drive.py tools/ci/oficina-preinstalada.txt vortex-oficina.log -- \
             qemu-system-x86_64 -kernel kernel64/vortex-kernel64-text.elf \
@@ -329,7 +328,7 @@ jobs:
           set -euo pipefail
           tag="iso-latest"
           short="${GITHUB_SHA:0:7}"
-          notes="ISO de Vortex OS del commit ${GITHUB_SHA}. Arranque gráfico x86_64 con cuentas locales, Firefox ESR y LibreOffice preinstalados. Asigna 4 GB de RAM a la VM. QEMU comprueba la navegación y descargas de Firefox, la reproducción WebM y el guardado de un ODT desde el escritorio. Quedan pendientes la estabilidad de la conversión de LibreOffice por consola, el aislamiento de Firefox y las pruebas en hardware físico y VMware."
+          notes="ISO de Vortex OS del commit ${GITHUB_SHA}. Arranque gráfico x86_64 con cuentas locales, Firefox ESR y LibreOffice preinstalados. Asigna 4 GB de RAM a la VM. QEMU comprueba la navegación y descargas de Firefox, la reproducción WebM, el guardado de un ODT desde el escritorio y su conversión a PDF. Quedan pendientes el aislamiento de Firefox y las pruebas en hardware físico y VMware."
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Vortex OS - ISO actual" --notes "$notes"
           fi

@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <setjmp.h>
+#include <stdint.h>
 #include <dirent.h>
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -29,7 +30,60 @@ static void h_segv(int s,siginfo_t *si,void *uc){ (void)uc; (void)si; got_segv=s
 
 static int deep(int n){ volatile char buf[4096]; buf[0]=(char)n; buf[4095]=(char)n; if(n<=0) return buf[0]; return deep(n-1)+buf[4095]-buf[0]+1; }
 
+static void test_brk_pages(void){
+    enum { PAGE=4096 };
+    uintptr_t original=(uintptr_t)syscall(SYS_brk,0);
+    uintptr_t page=(original+PAGE-1)&~(uintptr_t)(PAGE-1);
+    uintptr_t high=page+2*PAGE;
+    uintptr_t low=page+PAGE/2;
+    volatile uint8_t *data=(volatile uint8_t *)page;
+    int preserved=0, cleared=0;
+    if((uintptr_t)syscall(SYS_brk,high)==high){
+        data[0]=0x5a;
+        data[PAGE]=0xa5;
+        if((uintptr_t)syscall(SYS_brk,low)==low&&(uintptr_t)syscall(SYS_brk,high)==high){
+            preserved=data[0]==0x5a;
+            cleared=data[PAGE]==0;
+        }
+    }
+    syscall(SYS_brk,original);
+    CHECK(preserved,"brk conserva la página que contiene el nuevo límite");
+    CHECK(cleared,"brk devuelve en cero una página liberada al volver a crecer");
+}
+
+static void test_brk_overlap(void){
+    enum { PAGE=4096 };
+    uintptr_t original=(uintptr_t)syscall(SYS_brk,0);
+    uintptr_t page=(original+PAGE-1)&~(uintptr_t)(PAGE-1);
+    uintptr_t top=page+2*PAGE;
+    void *last=(void *)(page+PAGE);
+    int flags=MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED;
+    volatile uint8_t *mapped=mmap(last,PAGE,PROT_READ|PROT_WRITE,flags,-1,0);
+    int blocked=0;
+    if(mapped!=MAP_FAILED){
+        blocked=(uintptr_t)syscall(SYS_brk,top)==original;
+        munmap((void *)mapped,PAGE);
+    }
+    syscall(SYS_brk,original);
+    CHECK(blocked,"brk no puede crecer sobre otro mapeo");
+
+    got_segv=0;
+    if((uintptr_t)syscall(SYS_brk,top)==top){
+        mapped=mmap(last,PAGE,PROT_READ|PROT_WRITE,flags,-1,0);
+        if(mapped!=MAP_FAILED&&(uintptr_t)syscall(SYS_brk,page+PAGE)==page+PAGE){
+            if(!sigsetjmp(jb,1)){
+                volatile uint8_t byte=mapped[0];
+                (void)byte;
+            }
+        }
+        if(mapped!=MAP_FAILED) munmap((void *)mapped,PAGE);
+    }
+    syscall(SYS_brk,original);
+    CHECK(got_segv==SIGSEGV,"brk retira también un mapeo que reemplazaba la página liberada");
+}
+
 static void test_mem(void){
+    test_brk_pages();
     size_t L=1<<20;
     unsigned char *a=mmap(0,64*L,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
     CHECK(a!=MAP_FAILED,"mmap anonimo de 64 MB (sin usar todavia)");
@@ -40,6 +94,7 @@ static void test_mem(void){
     got_segv=0; struct sigaction sa; memset(&sa,0,sizeof sa); sa.sa_sigaction=h_segv; sa.sa_flags=SA_SIGINFO|SA_NODEFER; sigaction(SIGSEGV,&sa,0);
     if(!sigsetjmp(jb,1)){ volatile unsigned char x=a[16*L+100]; (void)x; }
     CHECK(got_segv==SIGSEGV,"tocar memoria liberada da SIGSEGV");
+    test_brk_overlap();
     CHECK(a[0]==0&&a[63*L]==0,"lo que queda sigue accesible");
     munmap(a,16*L); munmap(a+32*L,32*L);
 
