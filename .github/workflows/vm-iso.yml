@@ -77,7 +77,7 @@ jobs:
       - name: Preparar compilador, Debian y virtualizacion
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential gcc-multilib libc6-dev binutils grub-pc-bin grub-efi-amd64-bin xorriso mtools python3 cpio gzip qemu-system-x86 debootstrap debian-archive-keyring ca-certificates dosfstools fdisk
+          sudo apt-get install -y build-essential gcc-multilib libc6-dev binutils grub-pc-bin grub-efi-amd64-bin xorriso mtools python3 cpio gzip lzop qemu-system-x86 debootstrap debian-archive-keyring ca-certificates dosfstools fdisk
       - name: Identificar revision incluida en la ISO
         run: echo "Construyendo Vortex OS desde commit $GITHUB_SHA"
       - name: Construir VortexOS.iso (x86_64 gráfico con Firefox ESR y LibreOffice)
@@ -96,7 +96,7 @@ jobs:
           test "$iso_kernels" = "'/boot/vortex-kernel64.elf'"
           iso_boot=$(xorriso -indev out/VortexOS.iso -ls /boot -- | LC_ALL=C sort)
           printf '%s\n' "$iso_boot"
-          test "$iso_boot" = "$(printf '%s\n' "'debian.cpio.gz'" "'grub'" "'vortex-extra.cpio'" "'vortex-kernel64.elf'")"
+          test "$iso_boot" = "$(printf '%s\n' "'debian.cpio.lzo'" "'grub'" "'vortex-extra.cpio'" "'vortex-kernel64.elf'")"
           boot_catalog=$(xorriso -indev out/VortexOS.iso -report_el_torito plain)
           printf '%s\n' "$boot_catalog"
           grep -Eq '^El Torito boot img[[:space:]]*:[[:space:]]+[0-9]+[[:space:]]+BIOS[[:space:]]+y[[:space:]]' <<<"$boot_catalog"
@@ -106,6 +106,7 @@ jobs:
           xorriso -osirrox on -indev out/VortexOS.iso -extract /boot/grub/grub.cfg "$grub_cfg"
           cat "$grub_cfg"
           grub-script-check "$grub_cfg"
+          grep -Fxq 'set timeout=2' "$grub_cfg"
           test "$(grep -E '^[[:space:]]*(menuentry|submenu)[[:space:]]' "$grub_cfg")" = 'menuentry "Vortex OS - 64 bits (grafico)" {'
           grep -Eq '(^|[[:space:]])multiboot[[:space:]]+/boot/vortex-kernel64\.elf([[:space:]]|$)' "$grub_cfg"
       - name: Verificar ISO real 64 bits en QEMU
@@ -165,8 +166,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s build/iso/boot/debian.cpio.gz
-          gzip -dc build/iso/boot/debian.cpio.gz | cpio -t 2>/dev/null > /tmp/vortex-debian-files.txt
+          test -s build/iso/boot/debian.cpio.lzo
+          lzop -dc build/iso/boot/debian.cpio.lzo | cpio -t 2>/dev/null > /tmp/vortex-debian-files.txt
           grep -Eq '^\.?/?usr/bin/firefox-esr$' /tmp/vortex-debian-files.txt
           grep -Eq '^\.?/?usr/bin/Xvfb$' /tmp/vortex-debian-files.txt
           for app in libreoffice lowriter localc loimpress lodraw lomath; do
@@ -182,9 +183,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 tests/test_xwd2png.py
-          # QEMU -initrd NO descomprime los modulos .gz. En la ISO real los
-          # entrega GRUB; para -kernel hay que extraerlos antes.
-          gzip -dc build/iso/boot/debian.cpio.gz > /tmp/vortex-ci-debian.cpio
+          # QEMU -initrd NO descomprime el módulo LZO. En la ISO real lo
+          # entrega GRUB; para -kernel hay que extraerlo antes.
+          lzop -dc build/iso/boot/debian.cpio.lzo > /tmp/vortex-ci-debian.cpio
           test -s /tmp/vortex-ci-debian.cpio
           # Receptor de evidencias XWD: captura real del servidor X invitado.
           mkdir -p subidas

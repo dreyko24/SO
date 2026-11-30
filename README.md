@@ -54,7 +54,7 @@ La ISO oficial `VortexOS.iso` arranca el escritorio de Vortex OS de 64 bits y tr
 El boton de energia de la barra ofrece **Apagar**, **Suspender** y **Reiniciar**. Por ahora **Suspender apaga solo la pantalla y se recupera pulsando una tecla o haciendo clic**, no es un suspendido ACPI S3.
 
 ## Construir la ISO (Windows + WSL)
-1. Instala las herramientas en WSL con `sudo apt update && sudo apt install -y build-essential grub-pc-bin grub-efi-amd64-bin xorriso mtools python3 debootstrap debian-archive-keyring cpio`.
+1. Instala las herramientas en WSL con `sudo apt update && sudo apt install -y build-essential grub-pc-bin grub-efi-amd64-bin xorriso mtools python3 debootstrap debian-archive-keyring cpio lzop`.
 2. Ejecuta `Construir-ISO.cmd` o `wsl bash tools/build-iso.sh` para generar `out/VortexOS.iso` con Firefox ESR y LibreOffice. Para una compilación ligera de desarrollo usa `VORTEX_DEBIAN=0 bash tools/build-iso.sh`.
 
 ## Probarla

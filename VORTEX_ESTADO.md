@@ -207,6 +207,12 @@ Todo este trabajo se hizo sobre el único `main` de Vortex OS, conservando los n
 - **LibreOffice.** La ISO oficial incluye Writer, Calc, Impress, Draw y Math en el módulo Debian. La prueba gráfica de QEMU abre Writer desde Actividades, escribe un texto y comprueba su contenido en el ODT guardado. La prueba por consola crea un ODT, lo abre y comprueba que Writer lo exporta a PDF.
 - **Memoria de aplicaciones.** Al reducir el heap con `brk`, el kernel dejaba las páginas completas mapeadas. Al ampliarlo se podían recuperar bytes antiguos. El kernel x86_64 libera las páginas completas, conserva la página parcial y rechaza ampliaciones que invaden otros mapeos. Antes del cambio fallaron dos de tres pruebas de conversión de Writer con el módulo Debian de la ISO. Con la corrección completa se aprobaron cuatro de cuatro pruebas con el mismo módulo.
 
+### Fluidez del escritorio y arranque x86_64
+
+- El planificador devuelve el control al escritorio durante las rondas largas y conserva su posición para que progresen todos los hilos. En QEMU con 128 hilos de usuario activos, el clic en Aplicaciones pasó de 2,71 a 0,10 segundos y se comprobó que los 128 hilos ejecutaron trabajo.
+- VortexFS escribe las copias automáticas alternas en bloques de hasta 64 KiB y deja avanzar el escritorio entre ráfagas de escritura. Publica la cabecera cuando el contenido está completo. En QEMU con un disco IDE limitado a 512 KiB/s, la revisión anterior superó los cuatro segundos de espera de la prueba. La revisión nueva abrió Aplicaciones durante la escritura y guardó íntegro el archivo de 8 MiB.
+- GRUB espera dos segundos y carga el módulo Debian comprimido en LZO. El asignador del kernel evita recorrer los bloques ya ocupados al principio del heap. En QEMU con BIOS, dos CPU virtuales y 4 GiB, las imágenes de prueba pasaron de unos 109 a 74 segundos hasta la primera pantalla de cuentas y de 450 a 625 MiB. Con 256 MiB, GRUB mostró el aviso de memoria insuficiente. Los tiempos y el bloqueo descrito por el usuario en VMware siguen pendientes de verificar allí.
+
 ## 4. Limitaciones y trabajo de ingeniería que continúa
 
 1. **USB real:** hubs, UAS y dispositivos con informes HID ajenos al modo de arranque por xHCI, controlador EHCI, escritura y montaje, y pruebas con varios controladores físicos y periféricos.

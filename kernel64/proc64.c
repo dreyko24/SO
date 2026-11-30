@@ -263,15 +263,27 @@ static void poll_wakeups(void){
     }
     if(any_read||any_fg){ stdin_pump(); if(any_read&&tty_input_ready()) for(int i=0;i<MAXT;i++) if(tasks[i].state==T_READ) tasks[i].state=T_READY; }     /* con un programa pegado a la terminal las teclas (Ctrl+C...) se atienden aunque no lea */
 }
-static Task *pick_next(void){                    /* turnos: tasks[0..MAXT-1] y luego el kernel (task0) */
-    int me=cur==&task0?MAXT:(int)(cur-tasks);
-    for(int k=1;k<=MAXT+1;k++){ int i=(me+k)%(MAXT+1); Task *t=i==MAXT?&task0:&tasks[i]; if(t->state==T_READY) return t; }
+/* task0 atiende el escritorio y la red. Dale un turno durante las rondas largas
+ * y conserva el punto de la ronda para que cada tarea de usuario progrese. */
+#define KERNEL_SERVICE_TICKS 4                          /* 40 ms con el PIT de 100 Hz */
+static int next_user_slot;
+static u32 kernel_resume_tick;
+static Task *pick_next(void){
+    int from_kernel=cur==&task0;
+    if(!from_kernel&&(int)(kticks()-kernel_resume_tick)>=0) return &task0;
+    int end=from_kernel?next_user_slot+MAXT:MAXT;
+    for(int i=next_user_slot;i<end;i++){
+        Task *t=&tasks[i%MAXT];
+        if(t->state==T_READY) return t;
+    }
     return &task0;
 }
 static int any_ready_user(void){ for(int i=0;i<MAXT;i++) if(tasks[i].state==T_READY) return 1; return 0; }
 static void run_task(Task *n){
     if(n==cur) return;
     Task *p=cur; if(p->pr){ p->fs_base=rdmsr(0xC0000100); p->gs_base=rdmsr(0xC0000101); __asm__ volatile("fxsave %0":"=m"(*(u8(*)[512])p->fx)); }
+    if(p==&task0) kernel_resume_tick=kticks()+KERNEL_SERVICE_TICKS;
+    if(n!=&task0) next_user_slot=(int)(n-tasks)+1;
     cur=n;
     if(n->kstk){ cur_ktop=(u64)(uintptr_t)(n->kstk+KSTK); }
     if(n->pr){ ucr3=(u64)(uintptr_t)n->pr->pml4; wrmsr(0xC0000100,n->fs_base); wrmsr(0xC0000101,n->gs_base); __asm__ volatile("fxrstor %0"::"m"(*(u8(*)[512])n->fx)); }

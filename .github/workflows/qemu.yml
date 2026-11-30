@@ -20,6 +20,11 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/ci_scheduler_irq.py kernel64/vortex-kernel64.elf | tee scheduler-irq.log
+      - name: Comprobar que el escritorio responde durante carga de CPU y guardado automático
+        run: |
+          set -o pipefail
+          python3 tools/ci_scheduler_desktop.py kernel64/vortex-kernel64.elf | tee scheduler-desktop.log
+          python3 tools/ci_vortexfs_responsive.py kernel64/vortex-kernel64.elf | tee vortexfs-responsive.log
       - name: Crear cuentas, reiniciar y autenticar en VortexFS
         run: |
           set -o pipefail

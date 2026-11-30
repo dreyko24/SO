@@ -2,11 +2,15 @@
 # Genera out/VortexOS.iso con el kernel Vortex x86_64 y Firefox ESR.
 set -eo pipefail
 cd "$(dirname "$0")/.."
+DEBIAN="${VORTEX_DEBIAN:-1}"
 faltan=""
 for c in gcc make grub-mkrescue grub-script-check xorriso mformat objcopy python3; do command -v "$c" >/dev/null || faltan="$faltan $c"; done
+if [ "$DEBIAN" = 1 ]; then
+  command -v lzop >/dev/null || faltan="$faltan lzop"
+fi
 if [ -n "$faltan" ] || [ ! -d /usr/lib/grub/i386-pc ]; then
   echo "Faltan herramientas:$faltan"
-  echo "Instala con:  sudo apt update && sudo apt install -y build-essential gcc-multilib grub-pc-bin grub-efi-amd64-bin xorriso mtools python3 dosfstools fdisk debootstrap cpio gzip"
+  echo "Instala con:  sudo apt update && sudo apt install -y build-essential gcc-multilib grub-pc-bin grub-efi-amd64-bin xorriso mtools python3 dosfstools fdisk debootstrap cpio gzip lzop"
   exit 1
 fi
 make -C kernel64 clean >/dev/null
@@ -15,7 +19,6 @@ rm -rf build/iso && mkdir -p build/iso/boot/grub out
 cp kernel64/vortex-kernel64.elf build/iso/boot/
 # Debian real para Firefox: la cache lleva huella del constructor y de los
 # archivos del rootfs. No reutilizar un Debian antiguo sin Firefox/X11.
-DEBIAN="${VORTEX_DEBIAN:-1}"
 if [ "$DEBIAN" = 1 ]; then
   DEB_KEY=$( {
     sha256sum tools/mkdebian.sh
@@ -39,8 +42,8 @@ if [ "$DEBIAN" = 1 ]; then
     fi
   fi
   printf '%s\n' "$DEB_KEY" > "$STAMP"
-  ln build/debian.cpio.gz build/iso/boot/debian.cpio.gz ||
-    cp build/debian.cpio.gz build/iso/boot/debian.cpio.gz
+  # El entorno sigue en newc. LZO reduce el tiempo de carga en GRUB.
+  gzip -dc build/debian.cpio.gz | lzop -1 -c > build/iso/boot/debian.cpio.lzo
   python3 tools/mkrootfs.py --debian build/iso/boot/vortex-extra.cpio
 else
   echo "[iso] compilación ligera sin Firefox (VORTEX_DEBIAN=0)"
@@ -55,10 +58,15 @@ python3 tools/check-mb.py build/iso/boot/vortex-kernel64.elf
 # Resolucion: primero 1920x1080 y, si la tarjeta no la tiene, la siguiente de la lista. En UEFI se usa la del firmware.
 VIDEO='if [ "$grub_platform" = efi ]; then set gfxpayload=keep; elif [ -n "$vortex_res" ]; then set gfxpayload=$vortex_res; else set gfxpayload=1920x1080x32,1600x900x32,1366x768x32,1280x1024x32,1280x720x32,1024x768x32,800x600x32,1920x1080x24,1366x768x24,1280x1024x24,1024x768x24,800x600x24; fi'
 {
-  echo 'set timeout=8'
+  if [ "$VORTEX_INSTALADOR" = 1 ]; then
+    echo 'set timeout=8'
+  else
+    echo 'set timeout=2'
+  fi
   echo 'set default=0'
   echo 'insmod all_video'
   echo 'insmod gzio'
+  if [ "$DEBIAN" = 1 ]; then echo 'insmod lzopio'; fi
   echo 'menuentry "Vortex OS - 64 bits (grafico)" {'
   printf '    %s\n' "$VIDEO"
   if [ "$DEBIAN" = 1 ]; then
@@ -66,7 +74,7 @@ VIDEO='if [ "$grub_platform" = efi ]; then set gfxpayload=keep; elif [ -n "$vort
     # Para esta edición ambos módulos son necesarios.
     cat <<'GRUB'
     if multiboot /boot/vortex-kernel64.elf sesion; then
-        if module /boot/debian.cpio.gz; then
+        if module /boot/debian.cpio.lzo; then
             if module /boot/vortex-extra.cpio; then
                 boot
             fi
@@ -99,7 +107,7 @@ e=("menuentry \"INSTALAR Vortex OS en el disco duro de esta PC\" {\n"
    "    if [ \"$grub_platform\" = efi ]; then set gfxpayload=keep; else set gfxpayload=1024x768x32,1280x1024x32,1366x768x32,800x600x32,1024x768x24,800x600x24; fi\n"
    "    echo \"Cargando el instalador (puede tardar 1 o 2 minutos)...\"\n"
    "    multiboot /boot/vortex-kernel64.elf instalador\n"
-   + ("    module /boot/debian.cpio.gz\n    module /boot/vortex-extra.cpio\n" if os.environ.get("DEBIAN")=="1" else "") +
+   + ("    module /boot/debian.cpio.lzo\n    module /boot/vortex-extra.cpio\n" if os.environ.get("DEBIAN")=="1" else "") +
    "    module /boot/disco.img.gz\n"
    "    boot\n}\n")
 i=s.index("menuentry"); s=s[:i]+e+s[i:]

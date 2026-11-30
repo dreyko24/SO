@@ -308,7 +308,7 @@ static void mem_init(struct mb_info *mi){
 }
 struct hblk { u64 size, used; struct hblk *next, *prev; };      /* 32 bytes: mantiene la alineacion de 16 */
 #define HDR ((u64)sizeof(struct hblk))
-static struct hblk *heap_head; static u64 heap_total;
+static struct hblk *heap_head, *heap_first_free; static u64 heap_total;
 static void heap_init(u64 want){
     (void)want; struct hblk *prev=0; heap_total=0;
     for(int i=0;i<nhreg;i++){
@@ -317,12 +317,14 @@ static void heap_init(u64 want){
         if(prev) prev->next=b; else heap_head=b;
         prev=b; heap_total+=sz;
     }
+    heap_first_free=heap_head;
 }
 void *kmalloc(size_t n){
-    if(!n||!heap_head) return 0;
+    if(!n) return 0;
     n=(n+15)&~(size_t)15;
     u64 f=irq_save(); void *r=0;
-    for(struct hblk *b=heap_head;b;b=b->next){
+    /* Mantener first-fit sin recorrer el prefijo ya ocupado en cada asignación. */
+    for(struct hblk *b=heap_first_free;b;b=b->next){
         if(b->used||b->size<n) continue;
         if(b->size>=n+HDR+16){
             struct hblk *s=(struct hblk*)((uint8_t*)b+HDR+n);
@@ -330,7 +332,12 @@ void *kmalloc(size_t n){
             if(b->next) b->next->prev=s;
             b->next=s; b->size=n;
         }
-        b->used=1; r=(uint8_t*)b+HDR; break;
+        b->used=1; r=(uint8_t*)b+HDR;
+        if(b==heap_first_free){
+            heap_first_free=b->next;
+            while(heap_first_free&&heap_first_free->used) heap_first_free=heap_first_free->next;
+        }
+        break;
     }
     irq_restore(f);
     if(r&&n<=(2u<<20)) memset(r,0,n);                              /* los bloques pequenos salen a cero: hay estructuras que lo suponen (la RAM ya usada trae restos) */
@@ -342,7 +349,8 @@ void kfree(void *p){
     if(b->used){
         b->used=0;
         if(b->next && !b->next->used && (uint8_t*)b+HDR+b->size==(uint8_t*)b->next){ b->size+=HDR+b->next->size; b->next=b->next->next; if(b->next) b->next->prev=b; }
-        if(b->prev && !b->prev->used && (uint8_t*)b->prev+HDR+b->prev->size==(uint8_t*)b){ struct hblk *pv=b->prev; pv->size+=HDR+b->size; pv->next=b->next; if(b->next) b->next->prev=pv; }
+        if(b->prev && !b->prev->used && (uint8_t*)b->prev+HDR+b->prev->size==(uint8_t*)b){ struct hblk *pv=b->prev; pv->size+=HDR+b->size; pv->next=b->next; if(b->next) b->next->prev=pv; b=pv; }
+        if(!heap_first_free||(uintptr_t)b<(uintptr_t)heap_first_free) heap_first_free=b;
     }
     irq_restore(f);
 }

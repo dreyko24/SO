@@ -264,6 +264,13 @@ int disk_write(uint32_t lba,const void *buf,int n){
  * El sector de cabecera se escribe DESPUES del contenido del nuevo slot. */
 static int mounted; static uint32_t saved_gen, next_try;
 static int saved_slot=-1; static uint32_t saved_seq;
+typedef struct {
+    uint8_t *buffer;
+    uint32_t size, sectors, written, sequence, generation;
+    int slot;
+} SnapshotWrite;
+static SnapshotWrite autosave;
+static uint32_t next_write;
 static int bcmp_(const uint8_t *a,const char *b,int n){ for(int i=0;i<n;i++) if(a[i]!=(uint8_t)b[i]) return 1; return 0; }
 static uint32_t sum(const uint8_t *p,uint32_t n){                         /* Adler-32 (modulo cada 5552 bytes: rapido) */
     uint32_t a=1,b=0;
@@ -312,8 +319,7 @@ static void vortexfs_area(void){
 }
 int vortexfs_active(void){ return mounted; }
 uint32_t vortexfs_last_size(void){ return last_size; }
-int vortexfs_save(void){
-    if(!mounted)return -1;
+static int snapshot_prepare(SnapshotWrite *save){
     int need=fs_serialize(0,0);
     if(need<=0||(uint32_t)need>KNGFS_MAXB)return -2;
     uint32_t sectors=((uint32_t)need+511u)/512u,half=slot_span();
@@ -335,6 +341,7 @@ int vortexfs_save(void){
     int n=fs_serialize(buf+512,(int)(sectors*512u));
     if(n<=0){kfree(buf);return -2;}
     memset(buf,0,512);
+    memset(buf+512+n,0,(size_t)sectors*512u-(uint32_t)n);
     memcpy(buf,KNGFS_MAGIC,8);
     uint32_t v[2]={(uint32_t)n,sum(buf+512,(uint32_t)n)};
     memcpy(buf+8,v,8);
@@ -343,19 +350,49 @@ int vortexfs_save(void){
         memcpy(buf+16,VORTEXFS_V2_MAGIC,8);
         memcpy(buf+24,&sequence,4);
     }else sequence=0;
-    uint32_t base=slot_lba(slot);
-    int r=0;
-    for(uint32_t i=0;i<sectors&&!r;i+=2048u){
-        uint32_t c=sectors-i>2048u?2048u:sectors-i;
-        r=disk_write(base+1u+i,buf+512+(size_t)i*512u,(int)c);
+    *save=(SnapshotWrite){buf,(uint32_t)n,sectors,0,sequence,fs_gen(),slot};
+    return 0;
+}
+static void snapshot_discard(SnapshotWrite *save){
+    kfree(save->buffer);
+    *save=(SnapshotWrite){0};
+}
+/* Devuelve 1 mientras queden datos, 0 al publicar la cabecera y <0 si falla. */
+static int snapshot_step(SnapshotWrite *save,uint32_t limit){
+    uint32_t base=slot_lba(save->slot);
+    uint32_t count=save->sectors-save->written;
+    if(count>limit)count=limit;
+    int r=disk_write(base+1u+save->written,save->buffer+512+(size_t)save->written*512u,(int)count);
+    if(r)return r;
+    save->written+=count;
+    if(save->written<save->sectors)return 1;
+    r=disk_write(base,save->buffer,1);
+    if(!r){
+        saved_slot=save->slot;
+        saved_seq=save->sequence;
+        saved_gen=save->generation;
+        last_size=save->size;
     }
-    if(!r)r=disk_write(base,buf,1);
-    kfree(buf);
-    if(!r){saved_slot=slot;saved_seq=sequence;saved_gen=fs_gen();last_size=(uint32_t)n;}
     return r;
+}
+static int snapshot_complete(SnapshotWrite *save){
+    int result;
+    do{result=snapshot_step(save,2048);}while(result==1);
+    snapshot_discard(save);
+    return result;
+}
+int vortexfs_save(void){
+    if(!mounted)return -1;
+    /* Un guardado explícito debe publicar el estado actual, incluidas cuentas
+     * y cambios hechos mientras se escribía la copia automática. */
+    snapshot_discard(&autosave);
+    SnapshotWrite save;
+    int result=snapshot_prepare(&save);
+    return result?result:snapshot_complete(&save);
 }
 int vortexfs_mount(void){
     if(mounted)return 0;
+    snapshot_discard(&autosave);
     if(disk_init())return -1;
     vortexfs_area();
     uint32_t n[2]={0},cs[2]={0},seq[2]={0};
@@ -394,6 +431,7 @@ int vortexfs_mount(void){
 }
 int vortexfs_format(void){
     if(disk_init())return -1;
+    snapshot_discard(&autosave);
     vortexfs_area();
     /* Formatear es explicito y destructivo; limpiar primero un eventual
      * encabezado secundario para no resucitar copias de instalaciones viejas. */
@@ -417,6 +455,7 @@ int vortex_install(void){
     if(disk_init()) return -2;                                               /* no hay disco */
     uint32_t isec=(n+511)/512, total=disk_sectors(), pstart=(isec+2047)&~2047u;
     if(total<pstart+65536) return -3;                                        /* disco demasiado chico */
+    snapshot_discard(&autosave);
     static uint8_t tmp[512];
     for(uint32_t i=1;i<isec;i+=2048){
         uint32_t c=isec-i>2048?2048:isec-i;
@@ -436,8 +475,30 @@ int vortex_install(void){
     return 0;
 }
 void vortexfs_tick(void){                                                       /* guarda solo si hubo cambios: cada 5 s si es poco, cada 3 min si es mucho */
-    if(!mounted||fs_gen()==saved_gen) return;
-    uint32_t t=kticks(); if((int)(t-next_try)<0) return;
-    next_try=t+(last_size<(32u<<20)?500:18000);
-    (void)vortexfs_save();
+    if(!mounted)return;
+    uint32_t t=kticks();
+    if(!autosave.buffer){
+        if(fs_gen()==saved_gen||(int32_t)(t-next_try)<0)return;
+        next_try=t+(last_size<(32u<<20)?500:18000);
+        if(snapshot_prepare(&autosave))return;
+        if(autosave.slot==saved_slot){
+            /* La imagen heredada de un solo slot se mantiene síncrona. */
+            (void)snapshot_complete(&autosave);
+            return;
+        }
+        next_write=t;
+    }
+    if((int32_t)(t-next_write)<0)return;
+    /* Ceder al escritorio al cambiar de tick, con bloques de hasta 64 KiB.
+     * En discos rápidos, permitir hasta 1 MiB en la misma vuelta. */
+    next_write=t+1;
+    int result=1;
+    for(int i=0;i<16&&result==1;i++){
+        result=snapshot_step(&autosave,128);
+        if(kticks()!=t)break;
+    }
+    if(result<=0){
+        snapshot_discard(&autosave);
+        if(result<0)next_try=kticks()+(last_size<(32u<<20)?500:18000);
+    }
 }
